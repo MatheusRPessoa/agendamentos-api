@@ -38,7 +38,7 @@ def health():
     return {"status": "ok"}
 
 def _novo_protocolo() -> str:
-    return f"{secrets.randbelow(10_000):04d}"
+    return f"{1000 + secrets.randbelow(9000)}"
 
 def _buscar_ativo(protocolo: str, session: Session) -> Agendamento:
     agendamento = session.get(Agendamento, protocolo)
