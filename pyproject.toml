@@ -1,0 +1,27 @@
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "N"]
+
+[tool.pylint.messages_control]
+# Docstrings nao sao obrigatorias neste projeto (consistente com o ruff).
+disable = [
+    "missing-module-docstring",
+    "missing-class-docstring",
+    "missing-function-docstring",
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# Depends()/Query()/etc. em defaults é o padrao idiomatico do FastAPI, nao um bug.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.Header",
+    "fastapi.Cookie",
+    "fastapi.Form",
+    "fastapi.File",
+]
