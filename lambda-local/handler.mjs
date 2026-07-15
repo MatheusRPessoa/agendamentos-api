@@ -15,6 +15,12 @@ const close = (intentName, state, message) => ({
     messages: [{ contentType: "PlainText", content: message }],
 });
 
+const erroDaApi = async (res) => {
+  const corpo = await res.text().catch(() => "<corpo ilegivel>");
+  console.error(`API respondeu ${res.status} em ${res.url}: ${corpo}`);
+  return new Error(`API ${res.status}`);
+};
+
 export const handler = async (event) => {
     const intentName = event.sessionState.intent.name;
     const slots = event.sessionState.intent.slots;
@@ -34,7 +40,7 @@ export const handler = async (event) => {
                         horario: slotValue(slots, "horario"),
                     }),
                 });
-                if (!res.ok) throw new Error(`API ${res.status}`);
+                if (!res.ok) throw await erroDaApi(res);
                 const ag = await res.json();
                 return close(intentName, "Fulfilled",
                     `Pronto! ${isConsulta ? "Consulta" : "Exame"} de ${ag.detalhe} agendado para ${fmtData(ag.data)} as ${fmtHora(ag.horario)}. Seu protocolo e ${ag.protocolo}.`);
@@ -51,7 +57,7 @@ export const handler = async (event) => {
                 });
                 if (res.status === 404)
                     return close(intentName, "Failed", `Nao encontrei um agendamento ativo com o protocolo ${protocolo}.`);
-                if (!res.ok) throw new Error(`API ${res.status}`);
+                if (!res.ok) throw await erroDaApi(res);
                 const ag = await res.json();
                 return close(intentName, "Fulfilled", `Agendamento ${protocolo} remarcado para ${fmtData(ag.data)} as ${fmtHora(ag.horario)}.`);
             }
@@ -60,7 +66,7 @@ export const handler = async (event) => {
                 const res = await fetch(`${API_URL}/agendamentos/${protocolo}/cancelar`, { method: "PATCH" });
                 if (res.status === 404)
                 return close(intentName, "Failed", `Nao encontrei um agendamento ativo com o protocolo ${protocolo}.`);
-                if (!res.ok) throw new Error(`API ${res.status}`);
+                if (!res.ok) throw await erroDaApi(res);
                 return close(intentName, "Fulfilled", `Agendamento ${protocolo} cancelado com sucesso.`);
             }
             default:
