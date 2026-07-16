@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, preview]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Testes
+        run: pytest -q
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: agendamentos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Sobe a API contra o Postgres e exercita o contrato
+        env:
+          DATABASE_URL: postgres://postgres:dev@localhost:5432/agendamentos
+        run: |
+          set -euo pipefail
+          uvicorn main:app --port 8000 &
+          for _ in $(seq 1 30); do
+            curl -sf localhost:8000/health >/dev/null && break
+            sleep 1
+          done
+
+          data=$(date -d '+30 days' +%Y-%m-%d)
+          protocolo=$(curl -sf -X POST localhost:8000/agendamentos \
+            -H 'Content-Type: application/json' \
+            -d "{\"tipo\":\"consulta\",\"detalhe\":\"cardiologia\",\"data\":\"$data\",\"horario\":\"14:30\"}" \
+            | python -c 'import sys, json; print(json.load(sys.stdin)["protocolo"])')
+
+          # A resposta HTTP nao prova onde o dado caiu; so a leitura no banco prova.
+          linhas=$(python - <<PY
+          import os
+          from sqlalchemy import create_engine, text
+          url = os.environ["DATABASE_URL"].replace("postgres://", "postgresql+psycopg://", 1)
+          with create_engine(url).connect() as c:
+              print(c.execute(text("SELECT count(*) FROM agendamento WHERE protocolo = :p"),
+                              {"p": "$protocolo"}).scalar())
+          PY
+          )
+          test "$linhas" = "1" || { echo "Agendamento $protocolo nao chegou ao Postgres"; exit 1; }
+          echo "Agendamento $protocolo confirmado no Postgres"

@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
@@ -6,10 +8,13 @@ from sqlmodel.pool import StaticPool
 from database import get_session
 from main import app
 
+DATA = (date.today() + timedelta(days=30)).isoformat()
+NOVA_DATA = (date.today() + timedelta(days=45)).isoformat()
+
 AGENDAMENTO_VALIDO = {
     "tipo": "consulta",
     "detalhe": "cardiologia",
-    "data": "2026-07-20",
+    "data": DATA,
     "horario": "14:30",
 }
 
@@ -60,6 +65,26 @@ def test_post_com_tipo_invalido_nao_retorna_201(client):
     assert resposta.status_code == 422
 
 
+def test_post_com_data_no_passado_nao_retorna_201(client):
+    ontem = (date.today() - timedelta(days=1)).isoformat()
+
+    resposta = client.post("/agendamentos", json={**AGENDAMENTO_VALIDO, "data": ontem})
+
+    assert resposta.status_code == 422
+
+
+def test_remarcar_para_data_no_passado_nao_retorna_200(client):
+    protocolo = criar(client)
+    ontem = (date.today() - timedelta(days=1)).isoformat()
+
+    resposta = client.patch(
+        f"/agendamentos/{protocolo}/remarcar",
+        json={"data": ontem, "horario": "09:15"},
+    )
+
+    assert resposta.status_code == 422
+
+
 def test_get_protocolo_inexistente_retorna_404(client):
     assert client.get("/agendamentos/9999").status_code == 404
 
@@ -69,13 +94,13 @@ def test_remarcar_protocolo_valido(client):
 
     resposta = client.patch(
         f"/agendamentos/{protocolo}/remarcar",
-        json={"data": "2026-08-01", "horario": "09:15"},
+        json={"data": NOVA_DATA, "horario": "09:15"},
     )
 
     assert resposta.status_code == 200
     corpo = resposta.json()
     assert corpo["status"] == "remarcada"
-    assert corpo["data"] == "2026-08-01"
+    assert corpo["data"] == NOVA_DATA
     assert corpo["horario"].startswith("09:15")
 
 
@@ -101,7 +126,7 @@ def test_remarcar_agendamento_cancelado_retorna_404(client):
 
     resposta = client.patch(
         f"/agendamentos/{protocolo}/remarcar",
-        json={"data": "2026-08-01", "horario": "09:15"},
+        json={"data": NOVA_DATA, "horario": "09:15"},
     )
 
     assert resposta.status_code == 404
