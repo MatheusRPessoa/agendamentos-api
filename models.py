@@ -1,6 +1,7 @@
 from datetime import date, datetime, time, timezone
 from enum import Enum
 
+from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 
@@ -34,8 +35,19 @@ class AgendamentoCriar(SQLModel):
     detalhe: str
     data: date
     horario: time
-
+    @field_validator("data")
+    @classmethod
+    def date_cannot_be_in_the_past(cls, v: date) -> date:
+        if v < date.today():
+            raise ValueError("A data deve ser hoje ou no futuro")
+        return v
 
 class AgendamentoRemarcar(SQLModel):
     data: date
     horario: time
+    @field_validator("data")
+    @classmethod
+    def date_cannot_be_in_the_past(cls, v: date) -> date:
+        if v < date.today():
+            raise ValueError("A data deve ser hoje ou no futuro")
+        return v
